@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# /usr/local/bin/webcam
+# User-facing CLI wrapper for toggling the FaceTime HD webcam on/off.
+set -euo pipefail
+
+HELPER="/usr/local/sbin/facetimehd-ctl"
+
+notify() {
+  local title="$1" body="$2" icon="$3"
+  if [[ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]] && command -v notify-send >/dev/null 2>&1; then
+    notify-send -a "Webcam" -i "${icon}" "${title}" "${body}" || true
+  fi
+}
+
+run_priv() {
+  local action="$1"
+  if [[ "${EUID}" -eq 0 ]]; then
+    "${HELPER}" "${action}" 2>&1
+  else
+    sudo -n "${HELPER}" "${action}" 2>&1
+  fi
+}
+
+CMD="${1:-toggle}"
+if [[ "${CMD}" == "toggle" ]]; then
+  CUR="$("${HELPER}" status)"
+  if [[ "${CUR}" == "ON" ]]; then
+    CMD="off"
+  else
+    CMD="on"
+  fi
+fi
+
+case "${CMD}" in
+  on)
+    if ! OUT="$(run_priv on)"; then
+      echo "Webcam error: ${OUT}" >&2
+      notify "Webcam Toggle Failed" "${OUT}" "dialog-error-symbolic"
+      exit 1
+    fi
+    echo "Webcam: ${OUT}"
+    notify "Webcam ON" "${OUT}" "camera-web-symbolic"
+    ;;
+  off)
+    if ! OUT="$(run_priv off)"; then
+      echo "Webcam error: ${OUT}" >&2
+      notify "Webcam Toggle Failed" "${OUT}" "dialog-error-symbolic"
+      exit 1
+    fi
+    echo "Webcam: ${OUT}"
+    notify "Webcam OFF" "${OUT}" "camera-disabled-symbolic"
+    ;;
+  status)
+    OUT="$("${HELPER}" status)"
+    echo "Webcam: ${OUT}"
+    ;;
+  -h|--help)
+    echo "Usage: webcam [on|off|toggle|status]"
+    ;;
+  *)
+    echo "Usage: webcam [on|off|toggle|status]" >&2
+    exit 2
+    ;;
+esac

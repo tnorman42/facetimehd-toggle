@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Toggle Webcam
+Comment=Turn MacBook FaceTime HD webcam ON or OFF (privacy & battery toggle)
+Exec=/usr/local/bin/webcam toggle
+Icon=camera-web
+Terminal=false
+StartupNotify=false
+Categories=AudioVideo;Video;

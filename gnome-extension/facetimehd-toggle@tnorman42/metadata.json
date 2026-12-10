@@ -1,0 +1,13 @@
+{
+    "uuid": "facetimehd-toggle@tnorman42",
+    "name": "FaceTime HD Webcam Toggle",
+    "description": "One-click top-bar privacy and battery toggle for the Apple FaceTime HD camera (facetimehd).",
+    "url": "https://github.com/tnorman42/facetimehd-toggle",
+    "shell-version": [
+        "46",
+        "47",
+        "48",
+        "49",
+        "50"
+    ]
+}

@@ -1,0 +1,130 @@
+#!/bin/bash
+# /usr/local/sbin/facetimehd-ctl
+# Root-only helper to load/unload the Broadcom FaceTime HD (14e4:1570) kernel
+# module on demand and return the camera + PCIe bridge to runtime PM when off.
+set -euo pipefail
+
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+
+if [[ $# -gt 1 ]]; then
+  echo "Usage: facetimehd-ctl {on|off|status}" >&2
+  exit 2
+fi
+
+is_loaded() {
+  [[ -d /sys/module/facetimehd ]]
+}
+
+find_camera_devices() {
+  local dev v d
+  for dev in /sys/bus/pci/devices/*; do
+    [[ -r "${dev}/vendor" && -r "${dev}/device" ]] || continue
+    v="$(cat "${dev}/vendor" 2>/dev/null || true)"
+    d="$(cat "${dev}/device" 2>/dev/null || true)"
+    if [[ "${v,,}" == "0x14e4" && "${d,,}" == "0x1570" ]]; then
+      printf '%s\n' "${dev}"
+    fi
+  done
+}
+
+find_video_node() {
+  local dev vdir node drv
+  while IFS= read -r dev; do
+    [[ -n "${dev}" ]] || continue
+    for vdir in "${dev}"/video4linux/video*; do
+      [[ -d "${vdir}" ]] || continue
+      node="/dev/$(basename "${vdir}")"
+      if [[ -e "${node}" ]]; then
+        printf '%s\n' "${node}"
+        return 0
+      fi
+    done
+  done < <(find_camera_devices)
+
+  for vdir in /sys/class/video4linux/video*; do
+    [[ -e "${vdir}/device/driver" ]] || continue
+    drv="$(basename "$(readlink -f "${vdir}/device/driver" 2>/dev/null || true)")"
+    if [[ "${drv}" == "facetimehd" ]]; then
+      node="/dev/$(basename "${vdir}")"
+      if [[ -e "${node}" ]]; then
+        printf '%s\n' "${node}"
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+set_runtime_pm_auto() {
+  local dev real_dev parent
+  while IFS= read -r dev; do
+    [[ -n "${dev}" ]] || continue
+    if [[ -w "${dev}/power/control" ]]; then
+      echo auto > "${dev}/power/control" 2>/dev/null || true
+    fi
+    real_dev="$(readlink -f "${dev}" 2>/dev/null || true)"
+    [[ -n "${real_dev}" ]] || continue
+    parent="$(dirname "${real_dev}")"
+    if [[ -w "${parent}/power/control" ]]; then
+      echo auto > "${parent}/power/control" 2>/dev/null || true
+    fi
+  done < <(find_camera_devices)
+}
+
+require_root() {
+  if [[ "${EUID}" -ne 0 ]]; then
+    echo "ERROR: facetimehd-ctl $1 must be run as root." >&2
+    exit 1
+  fi
+}
+
+case "${1:-status}" in
+  on)
+    require_root on
+    if ! is_loaded; then
+      modprobe facetimehd
+      for _ in $(seq 1 30); do
+        if find_video_node >/dev/null 2>&1; then
+          break
+        fi
+        sleep 0.1
+      done
+    fi
+    if is_loaded; then
+      if vnode="$(find_video_node 2>/dev/null)"; then
+        echo "ON (${vnode} ready)"
+      else
+        echo "ON (driver loaded; waiting for /dev/video*)"
+      fi
+    else
+      echo "ERROR: facetimehd failed to load" >&2
+      exit 1
+    fi
+    ;;
+  off)
+    require_root off
+    if is_loaded; then
+      if ! err_out="$(modprobe -r facetimehd 2>&1)"; then
+        if [[ "${err_out}" == *"in use"* ]]; then
+          echo "ERROR: Camera is in use — close any app or browser tab using it and retry." >&2
+        else
+          echo "ERROR: Could not unload facetimehd: ${err_out}" >&2
+        fi
+        exit 1
+      fi
+    fi
+    set_runtime_pm_auto
+    echo "OFF (driver unloaded, PCIe runtime PM=auto)"
+    ;;
+  status)
+    if is_loaded; then
+      echo "ON"
+    else
+      echo "OFF"
+    fi
+    ;;
+  *)
+    echo "Usage: facetimehd-ctl {on|off|status}" >&2
+    exit 2
+    ;;
+esac
