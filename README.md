@@ -1,6 +1,6 @@
 # facetimehd-toggle
 
-> `tnorman42` (Tim Norman) is a 50-something-year-old curmudgeon of a software engineer (founder, ex-Google, blah blah blah) who is enjoying pushing his AI agents to their limits. This repo is co-developed with Google Antigravity (Gemini) and reviewed by Tim.
+> Maintained by Tim Norman ([`@tnorman42`](https://github.com/tnorman42)). Co-developed with Google Antigravity (Gemini 4 Neon) and reviewed by Tim.
 
 On-demand privacy and battery toggle for the Apple Broadcom FaceTime HD PCIe webcam (`14e4:1570`, `facetimehd`) on Linux — keeping the driver unloaded and the PCIe device power-gated by default from boot, with a one-click GNOME top-bar toggle and CLI when you need video calls.
 
